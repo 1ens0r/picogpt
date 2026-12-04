@@ -1,0 +1,12 @@
+{
+  "python.defaultInterpreterPath": "/home/raghav/miniconda3/envs/picograd/bin/python",
+  "python.terminal.activateEnvironment": true,
+  "python.terminal.activateEnvInCurrentTerminal": true,
+  "code-runner.runInTerminal": true,
+  "code-runner.fileDirectoryAsCwd": true,
+  "code-runner.executorMap": {
+    "python": "/home/raghav/miniconda3/envs/picograd/bin/python -u"
+  },
+  "python-envs.defaultEnvManager": "ms-python.python:conda",
+  "python-envs.defaultPackageManager": "ms-python.python:conda"
+}
