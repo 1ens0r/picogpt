@@ -11,8 +11,6 @@ eval_interval = 300
 eval_iters = 200
 learning_rate = 1e-2
 device = 'cuda' if torch.cuda.is_available() else 'cpu'
-vocab_size = 65
-n_embd = 32
 
 torch.manual_seed(1337)
 
@@ -74,17 +72,12 @@ def estimate_loss():
 
 # the fun part
 class BigramLanguageModel(nn.Module):
-    def __init__(self):
+    def __init__(self, vocab_size):
         super().__init__()
-        self.token_embedding_table = nn.Embedding(vocab_size, n_embd)
-        self.position_embedding_table = nn.Embedding(block_size, n_embd)
-        self.lm_head = nn.Linear(n_embd, vocab_size)
+        self.token_embedding_table = nn.Embedding(vocab_size, vocab_size)
 
     def forward(self, idx, targets=None):   
-        token_embeddings = self.token_embedding_table(idx) #(B,T,C)
-        position_embeddings = self.position_embedding_table(torch.arange(T, device=device)) # positional embeddings to denote order in each batch (T,C)
-        x = position_embeddings + token_embeddings # (B, T, C) yayy
-        logits = self.lm_head(x) # (B, T, n_embd)
+        logits = self.token_embedding_table(idx) #(B,T,C)
         if targets is None:
             loss = None
         else:
@@ -107,7 +100,7 @@ class BigramLanguageModel(nn.Module):
             idx = torch.cat((idx, idx_next), dim=1) # (B, T+1)
         return idx
         
-m = BigramLanguageModel().to(device) # vocab size is hyperparameter
+m = BigramLanguageModel(vocab_size).to(device)
 
 # optimiser
 optimizer = torch.optim.AdamW(m.parameters(), lr=learning_rate)
@@ -134,6 +127,3 @@ context = torch.zeros((1, 1), dtype=torch.long, device=device)
 
 print("===========================OUTPUT===========================")
 print(decode(m.generate(context, max_new_tokens=500)[0].tolist()))
-
-
-# step 99900: train loss 2.4754, val loss 2.4926
