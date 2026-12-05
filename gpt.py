@@ -114,7 +114,7 @@ class FeedForward(nn.Module):
         super().__init__()
         self.net = nn.Sequential(
             nn.Linear(n_embd, n_embd),
-            nn.relu(),
+            nn.ReLU(),
         )
     def forward(self, x):
         return self.net(x)
