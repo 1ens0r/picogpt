@@ -6,10 +6,10 @@ import torch.nn.functional as F
 # hyperparameters
 batch_size = 32
 block_size = 8
-max_iters = 100000
+max_iters = 5000
 eval_interval = 300
 eval_iters = 200
-learning_rate = 1e-2
+learning_rate = 1e-3
 device = 'cuda' if torch.cuda.is_available() else 'cpu'
 vocab_size = 65
 n_embd = 32
@@ -74,14 +74,15 @@ def estimate_loss():
 
 # the fun part
 class Head(nn.Module):
-    # one head of self attention
 
+    # one head of self attention
     def __init__(self, head_size):
         super().__init__()
         self.key = nn.Linear(n_embd, head_size, bias= False)
         self.value = nn.Linear(n_embd, head_size, bias= False)
         self.query = nn.Linear(n_embd, head_size, bias= False)
-        self.register_buffer('tril', torch.tril(torch.zeros(block_size, block_size)))
+        self.register_buffer('tril', torch.tril(torch.ones(block_size, block_size))) # part of the architecture but not trainable
+
     def forward(self, x):
         B, T, C = x.shape
         k = self.key(x)
@@ -91,7 +92,7 @@ class Head(nn.Module):
         # compute attention scores
 
         wei = q @ k.transpose(-2, -1) * (C**-0.5)
-        wei = wei.masked_fill(self.trill[:T, :T]==0, float("-inf)"))
+        wei = wei.masked_fill(self.tril[:T, :T]==0, float("-inf"))
         wei = F.softmax(wei, dim = -1)
 
         # aggregate with all the values
@@ -105,14 +106,17 @@ class BigramLanguageModel(nn.Module):
         super().__init__()
         self.token_embedding_table = nn.Embedding(vocab_size, n_embd)
         self.position_embedding_table = nn.Embedding(block_size, n_embd)
-        self.lm_head = nn.Linear(n_embd, vocab_size)
+        self.lm_head = nn.Linear(n_embd, vocab_size) # to get the model's internal embedding state onto the vocab space
+        self.sa_head = Head(n_embd)
+
 
     def forward(self, idx, targets=None):   
         B, T = idx.shape
         token_embeddings = self.token_embedding_table(idx) #(B,T,C)
         position_embeddings = self.position_embedding_table(torch.arange(T, device=device)) # positional embeddings to denote order in each batch (T,C)
         x = position_embeddings + token_embeddings # (B, T, C) yayy
-        logits = self.lm_head(x) # (B, T, n_embd)
+        sa_out = self.sa_head(x)
+        logits = self.lm_head(sa_out) # (B, T, voacb_size)
         if targets is None:
             loss = None
         else:
@@ -126,7 +130,8 @@ class BigramLanguageModel(nn.Module):
     def generate(self, idx, max_new_tokens):
         # idx is (B, T) array of indices in the current context
         for _ in range(max_new_tokens):
-            logits, loss = self(idx)
+            idx_cond = idx[:, -block_size:]
+            logits, loss = self(idx_cond)
             # focus only on the last time step
             logits = logits[:, -1, :] # becomes (B, C)
             probs = F.softmax(logits, dim=-1) # (B, C)
