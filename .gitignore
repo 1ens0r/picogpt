@@ -6,4 +6,4 @@ venv/
 *.pt
 *.pth
 .DS_Store
-generated.txt
+model.pt

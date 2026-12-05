@@ -229,4 +229,4 @@ with open('generated.txt', 'w', encoding='utf-8') as f:
 print("saved 10,000 generated tokens to generated.txt")
 
 
-# step 99900: train loss 2.4754, val loss 2.4926
+# step 4500: train loss 1.6030, val loss 1.7647
