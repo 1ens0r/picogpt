@@ -101,22 +101,55 @@ class Head(nn.Module):
         out = wei @ v
         return out
 
+class MultiHeadAttention(nn.Module):
+    def __init__(self, num_heads, head_size):
+        super().__init__()
+        self.heads = nn.ModuleList([Head(head_size=head_size) for _ in range(num_heads)])
+
+    def forward(self, x):
+        return torch.cat([h(x) for h in self.heads], dim = -1) # concat every head output in channel dim
+
+class FeedForward(nn.Module):
+    def __init__(self, n_embd):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(n_embd, n_embd),
+            nn.relu(),
+        )
+    def forward(self, x):
+        return self.net(x)
+
+class Block(nn.Module):
+    def __init__(self, n_embd, num_heads):
+        super().__init__()
+        head_size = n_embd//num_heads
+        self.sa = MultiHeadAttention(num_heads, head_size)
+        self.ffwd = FeedForward(n_embd)
+
+    def forward(self, x):
+        x = self.sa(x)
+        x = self.ffwd(x)
+        return x
+
+
 class BigramLanguageModel(nn.Module):
     def __init__(self):
         super().__init__()
         self.token_embedding_table = nn.Embedding(vocab_size, n_embd)
         self.position_embedding_table = nn.Embedding(block_size, n_embd)
+        self.sa_heads = MultiHeadAttention(4, n_embd//4)
+        self.ffwd = FeedForward(n_embd)
         self.lm_head = nn.Linear(n_embd, vocab_size) # to get the model's internal embedding state onto the vocab space
-        self.sa_head = Head(n_embd)
-
 
     def forward(self, idx, targets=None):   
         B, T = idx.shape
         token_embeddings = self.token_embedding_table(idx) #(B,T,C)
         position_embeddings = self.position_embedding_table(torch.arange(T, device=device)) # positional embeddings to denote order in each batch (T,C)
         x = position_embeddings + token_embeddings # (B, T, C) yayy
-        sa_out = self.sa_head(x)
-        logits = self.lm_head(sa_out) # (B, T, voacb_size)
+        sa_out = self.sa_heads(x)
+        ffwd_out = self.ffwd(sa_out)
+        logits = self.lm_head(ffwd_out) # (B, T, voacb_size)
+
         if targets is None:
             loss = None
         else:
