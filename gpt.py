@@ -144,7 +144,7 @@ class Block(nn.Module):
         x = x + self.ffwd(self.ln2(x))
         return x
 
-class BigramLanguageModel(nn.Module):
+class GPT(nn.Module):
     def __init__(self):
         super().__init__()
         assert n_embd % n_head == 0, "n_embd must be divisible by n_head"
@@ -191,7 +191,7 @@ class BigramLanguageModel(nn.Module):
             idx = torch.cat((idx, idx_next), dim=1) # (B, T+1)
         return idx
         
-m = BigramLanguageModel().to(device) # vocab size is hyperparameter
+m = GPT().to(device) # vocab size is hyperparameter
 
 # optimiser
 optimizer = torch.optim.AdamW(m.parameters(), lr=learning_rate)
