@@ -7,3 +7,9 @@ venv/
 *.pth
 .DS_Store
 model.pt
+*.bin
+edu_fineweb10B/
+fineweb10B/
+edu_fineweb100B/
+fineweb100B/
+.cache/

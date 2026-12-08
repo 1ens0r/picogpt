@@ -1,53 +1,56 @@
 from dataclasses import dataclass
 import torch
 import torch.nn as nn
-from torch.nn import functional as F
+import torch.nn.functional as F
 
-class MLP(nn.Module):
-    def __init__(self, config):
-        super().__init__()
-        self.c_fc    = nn.Linear(config.n_embd, 4 * config.n_embd)
-        self.gelu    = nn.GELU(approximate='tanh')
-        self.c_proj  = nn.Linear(4 * config.n_embd, config.n_embd)
-        self.c_proj.PICOGPT_SCALE_INIT = 1
-
-    def forward(self, x):
-        x = self.c_fc(x)
-        x = self.gelu(x)
-        x = self.c_proj(x)
-        return x
-    
-class Block(nn.Module):
-    def __init__(self, config):
-        super().__init__()
-        self.ln_1 = nn.LayerNorm(config.n_embd)
-        self.attn = CausalSelfAttention(config)
-        self.ln_2 = nn.LayerNorm(config.n_embd)
-        self.mlp = MLP(config)
-
-    def forward(self, x):
-        x = x + self.attn(self.ln_1)
-        x = x + self.mlp(self.ln_2)
-        return x
-
+# GPT config (hyperparameters)
 @dataclass
-class GPTConfig:
-    block_size: int = 256
-    vocab_size: int = 65
-    n_layer = 6
-    n_head = 6
-    n_embd = 384
+class GPTconfig:
+    block_size: int = 1024 # max context length
+    vocab_size: int = 50257 # GPT2 BPE vocab size
+    n_layer: int  = 12 # 12 Transformer blocks
+    n_head: int = 12 # number of attention heads
+    n_embd: int = 768 # internal embeddings
 
-class GPT(nn.Module):
+# causal self attention block
 
-    def __init__(self, config):
+class CausalSelfAttention(nn.Module):
+    def __init__(self, config : GPTconfig):
         super().__init__()
-        self.config = config
+        assert config.n_embd % config.n_head == 0
 
-        self.transformer = nn.ModuleDict(dict(
-            wte = nn.Embedding(config.vocab_size, config.n_embd),
-            wpe = nn.Embedding(config.block_size, config.n_embd),
-            h = nn.ModuleList(Block(config) for _ in range(config.n_layer)),
-            ln_f = nn.LayerNorm(config.n_embd),
-        ))
-        self.lm_head = nn.Linear(config.n_embd, config.vocab_size, bias = False)
+        self.c_attn = nn.Linear(config.n_embd, 3 * config.n_embd) # split incoming matrix into q.k.v dims
+        self.c_proj = nn.Linear(config.n_embd, config.n_embd) # to bring back all attention heads' results into embedding space
+        self.n_head = config.n_head
+        self.n_embd = config.n_embd
+
+        # lower triangular mask
+
+        self.register_buffer( # non trainable utility matrix for preventing leak
+            "bias",
+            torch.tril(torch.ones(config.block_size, config.block_size)).view(1, 1, config.block_size, config.block_size)
+        )
+    def forward(self, x):
+        B, T, C = x.size()
+
+        # project onto Q K V
+
+        q, k, v = self.c_attn(x).split(self.n_embd, dim = 2)
+        head_size = C // self.n_head # size of attention head
+        k = k.view(B, T, self.n_head, head_size).transpose(1, 2)
+        q = q.view(B, T, self.n_head, head_size).transpose(1, 2)
+        v = v.view(B, T, self.n_head, head_size).transpose(1, 2)
+
+        # scaled dot product attention
+        att = (q @ k.transpose(-2, -1)) * (head_size**0.5)
+        att = att.masked_fill(self.bias[:, :, :T, :T] == 0, float('inf'))
+        att = F.softmax(att, dim = -1)
+
+        # weighted sum back to B, T, C
+        y = att @ v
+        y = y.transpose(1,2).contiguous().view(B, T, C)
+        return self.c_proj(y)
+    
+
+
+        
