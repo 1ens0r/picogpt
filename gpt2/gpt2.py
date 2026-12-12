@@ -24,32 +24,29 @@ class CausalSelfAttention(nn.Module):
         self.n_head = config.n_head
         self.n_embd = config.n_embd
 
-        # lower triangular mask
+        # upper triangular mask
+        future_mask = torch.triu(torch.ones(config.block_size, config.block_size, dtype=torch.bool), diagonal=1) # triu puts 1s on upper
+        self.register_buffer("future_mask", future_mask) # non trainable mask
 
-        self.register_buffer( # non trainable utility matrix for preventing leak
-            "bias",
-            torch.tril(torch.ones(config.block_size, config.block_size)).view(1, 1, config.block_size, config.block_size)
-        )
     def forward(self, x):
         B, T, C = x.size()
 
-        # project onto Q K V
-
-        q, k, v = self.c_attn(x).split(self.n_embd, dim = 2)
-        head_size = C // self.n_head # size of attention head
-        k = k.view(B, T, self.n_head, head_size).transpose(1, 2)
-        q = q.view(B, T, self.n_head, head_size).transpose(1, 2)
+        # project onto Q K V each with [b, t, 768]
+        q, k, v = self.c_attn(x).split(self.n_embd, dim = 2) # chops dim=2 into 3x768 channels
+        head_size = C // self.n_head # size of attention head 768//12 = 64
+        k = k.view(B, T, self.n_head, head_size).transpose(1, 2) # shape - [B, 12, T, 64] the last 768 into 12x64
+        q = q.view(B, T, self.n_head, head_size).transpose(1, 2) # transpose(1,2) transpose dim2 to dim1 and vice versa
         v = v.view(B, T, self.n_head, head_size).transpose(1, 2)
 
         # scaled dot product attention
-        att = (q @ k.transpose(-2, -1)) * (head_size**0.5)
-        att = att.masked_fill(self.bias[:, :, :T, :T] == 0, float('inf'))
+        att = (q @ k.transpose(-2, -1)) * (head_size**-0.5) # (B, 12, T, T)
+        att = att.masked_fill(self.future_mask[:T, :T], float('-inf')) # dynamic mask
         att = F.softmax(att, dim = -1)
 
         # weighted sum back to B, T, C
         y = att @ v
-        y = y.transpose(1,2).contiguous().view(B, T, C)
-        return self.c_proj(y)
+        y = y.transpose(1,2).contiguous().view(B, T, C) # transpose - (B, 12, T, 64)  to  (B, T, 12, 64)
+        return self.c_proj(y) # project back into embedding space
     
 
 
